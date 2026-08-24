@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <!-- viewport-fit=cover habilita las safe-areas (notch / home indicator) en iOS -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Rescate de Alimentos</title>
+
+    <!-- Soporte para "Añadir a inicio" en iOS (modo app standalone) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Rescate Alim.">
+    <meta name="theme-color" content="#FFFDF9">
+    <meta name="format-detection" content="telephone=no">
+
+    <!-- Iconos de Google Font para igualar a Material Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <style>
+        /* Paleta de colores basada en tu código Compose */
+        :root {
+            --terracotta: #C85A32;
+            --peach: #FCEADE;
+            --cream-background: #FFFDF9;
+            --cream-border: #F3E5DC;
+            --text-dark: #2B2118;
+            --text-muted: #8C7A6B;
+            --white: #FFFFFF;
+
+            /* Fallback de safe-area para navegadores que no la soportan */
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            /* Quita el resaltado gris/azul al tocar en iOS/Android */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            height: 100%;
+            /* Evita que Safari active el "rebote" (overscroll) de toda la página */
+            overscroll-behavior-y: none;
+        }
+
+        body {
+            background-color: var(--cream-background);
+            color: var(--text-dark);
+            display: flex;
+            justify-content: center;
+            /* 100dvh se ajusta correctamente cuando la barra de Safari aparece/desaparece.
+               100vh como fallback para navegadores muy antiguos. */
+            min-height: 100vh;
+            min-height: 100dvh;
+        }
+
+        /* Contenedor tipo pantalla móvil */
+        .app-container {
+            width: 100%;
+            max-width: 480px;
+            height: 100vh;
+            height: 100dvh; /* fix real de altura en iOS Safari */
+            display: flex;
+            flex-direction: column;
+            background-color: var(--cream-background);
+            position: relative;
+            box-shadow: 0 0 20px rgba(0,0,0,0.05);
+            overflow: hidden;
+        }
+
+        /* -----------------------------------------------------------------------------
+        * TOP APP BAR
+        * ----------------------------------------------------------------------------- */
+        header {
+            background-color: var(--cream-background);
+            padding: 16px;
+            /* Suma el notch/isla dinámica a los 16px de padding original */
+            padding-top: calc(16px + var(--safe-top));
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--cream-border);
+            flex-shrink: 0;
+            position: relative;
+            z-index: 10;
+        }
+
+        .header-title .sub {
+            font-size: 10px;
+            color: var(--text-muted);
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .header-title .main {
+            font-size: 20px;
+            font-weight: bold;
+            color: var(--text-dark);
+        }
+
+        .notification-icon {
+            position: relative;
+            cursor: pointer;
+            padding: 6px;
+            touch-action: manipulation;
+        }
+
+        .notification-icon:active {
+            opacity: 0.6;
+        }
+
+        .badge {
+            position: absolute;
+            top: -2px;
+            right: -2px;
+            background-color: #E53935;
+            color: white;
+            font-size: 10px;
+            border-radius: 50%;
+            padding: 2px 6px;
+            font-weight: bold;
+            pointer-events: none;
+        }
+
+        /* Container Principal para pantallas */
+        main {
+            flex: 1;
+            overflow-y: auto;
+            /* Scroll con inercia nativa de iOS */
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-y: contain;
+            padding: 16px;
+            padding-bottom: calc(80px + var(--safe-bottom)); /* Espacio para el Bottom Bar + home indicator */
+        }
+
+        .screen {
+            display: none;
+        }
+
+        .screen.active {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            /* Pequeña animación de entrada, agradable en iOS */
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* -----------------------------------------------------------------------------
+        * ELEMENTOS COMUNES Y TARJETAS
+        * ----------------------------------------------------------------------------- */
+        .card-summary {
+            background-color: var(--terracotta);
+            color: var(--cream-background);
+            padding: 16px;
+            border-radius: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .card-summary .label { font-size: 12px; opacity: 0.9; }
+        .card-summary .value { font-size: 20px; font-weight: bold; margin-top: 4px; }
+        .text-right { text-align: right; }
+
+        .donacion-card, .punto-card, .actividad-card {
+            background-color: var(--white);
+            border-radius: 16px;
+            padding: 16px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            border: 1px solid rgba(0,0,0,0.02);
+        }
+
+        .card-row-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .card-title { font-size: 16px; font-weight: bold; color: var(--text-dark); }
+        .card-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+        .tag-expira {
+            background-color: #FFF0F0;
+            color: var(--terracotta);
+            font-size: 10px;
+            font-weight: bold;
+            padding: 4px 8px;
+            border-radius: 8px;
+            white-space: nowrap;
+        }
+
+        .card-meta {
+            display: flex;
+            gap: 16px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .btn-primary {
+            background-color: var(--terracotta);
+            color: var(--white);
+            border: none;
+            padding: 12px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+            transition: opacity 0.2s, transform 0.1s;
+            touch-action: manipulation; /* evita el retraso de 300ms en iOS */
+            -webkit-appearance: none;
+            appearance: none;
+        }
+
+        /* iOS no tiene :hover real; usamos :active para el feedback táctil */
+        .btn-primary:active {
+            opacity: 0.85;
+            transform: scale(0.98);
+        }
+
+        /* Pantalla Puntos */
+        .screen-title { font-size: 20px; font-weight: bold; color: var(--text-dark); }
+        .screen-subtitle { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+
+        .punto-card {
+            flex-direction: row;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .tag-categoria {
+            background-color: var(--peach);
+            color: var(--text-dark);
+            font-size: 11px;
+            padding: 4px 8px;
+            border-radius: 8px;
+            white-space: nowrap;
+        }
+
+        /* Pantalla Donar (Formularios) */
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            width: 100%;
+        }
+
+        .form-label {
+            font-size: 12px;
+            font-weight: bold;
+            color: var(--text-muted);
+        }
+
+        input[type="text"], input[type="time"], textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid var(--text-muted);
+            border-radius: 8px;
+            /* 16px es obligatorio: por debajo de eso, Safari hace zoom automático al enfocar */
+            font-size: 16px;
+            background-color: transparent;
+            color: var(--text-dark);
+            outline: none;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+
+        input:focus, textarea:focus {
+            border-color: var(--terracotta);
+        }
+
+        textarea {
+            resize: none; /* evita el "handle" de redimensionar que se ve raro en iOS */
+        }
+
+        input::placeholder, textarea::placeholder { color: #b5a496; }
+
+        .chips-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .chip {
+            border: 1px solid var(--text-muted);
+            padding: 8px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 12px;
+            cursor: pointer;
+            background: transparent;
+            color: var(--text-dark);
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .chip:active {
+            opacity: 0.7;
+        }
+
+        .chip.selected {
+            background-color: var(--peach);
+            border-color: var(--terracotta);
+            color: var(--terracotta);
+            font-weight: bold;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 12px;
+        }
+
+        .form-row .form-group { flex: 1; min-width: 0; }
+
+        .btn-publish {
+            background-color: #E89E81;
+            margin-top: 8px;
+        }
+
+        /* Pantalla Actividad */
+        .impact-card {
+            background-color: var(--peach);
+            border-radius: 16px;
+            padding: 16px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .impact-emoji { font-size: 32px; }
+        .impact-title { font-size: 12px; color: var(--text-muted); }
+        .impact-value { font-size: 18px; font-weight: bold; color: var(--text-dark); }
+        .impact-sub { font-size: 11px; color: var(--text-muted); }
+
+        .actividad-card {
+            flex-direction: row;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid var(--cream-border);
+        }
+
+        .actividad-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .icon-check { color: #2E7D32; }
+        .tag-recogido {
+            background-color: #E8F5E9;
+            color: #2E7D32;
+            font-size: 10px;
+            padding: 4px 8px;
+            border-radius: 50px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        /* -----------------------------------------------------------------------------
+        * BOTTOM NAVIGATION BAR
+        * ----------------------------------------------------------------------------- */
+        nav {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: calc(65px + var(--safe-bottom));
+            /* Empuja el contenido de la barra hacia arriba del home indicator */
+            padding-bottom: var(--safe-bottom);
+            background-color: var(--cream-background);
+            border-top: 1px solid var(--cream-border);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 12px;
+            cursor: pointer;
+            flex: 1;
+            height: 100%;
+            justify-content: center;
+            gap: 4px;
+            transition: color 0.2s;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .nav-item:active {
+            opacity: 0.7;
+        }
+
+        .nav-item .material-icons {
+            font-size: 24px;
+            padding: 4px 16px;
+            border-radius: 16px;
+            transition: background-color 0.2s;
+        }
+
+        /* Estado seleccionado del BottomNav */
+        .nav-item.active {
+            color: var(--terracotta);
+            font-weight: bold;
+        }
+
+        .nav-item.active .material-icons {
+            background-color: var(--peach);
+            color: var(--terracotta);
+        }
+
+        /* Pequeño "toast" de confirmación (reemplaza a alert(), que en iOS
+           interrumpe la app y se ve muy poco nativo) */
+        #toast {
+            position: absolute;
+            left: 50%;
+            bottom: calc(85px + var(--safe-bottom));
+            transform: translate(-50%, 12px);
+            background-color: var(--text-dark);
+            color: var(--white);
+            padding: 10px 18px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: bold;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            z-index: 50;
+            white-space: nowrap;
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translate(-50%, 0);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+
+        <!-- TOP APP BAR -->
+        <header>
+            <div class="header-title">
+                <div class="sub">APP</div>
+                <div class="main">Rescate de Alimentos</div>
+            </div>
+            <div class="notification-icon" onclick="showToast('No tienes notificaciones nuevas')">
+                <span class="material-icons">notifications</span>
+                <span class="badge">5</span>
+            </div>
+        </header>
+
+        <!-- CONTENEDOR DE PANTALLAS (innerPadding) -->
+        <main>
+
+            <!-- 1. PANTALLA EXPLORAR -->
+            <div id="screen-explorar" class="screen active">
+                <div class="card-summary">
+                    <div>
+                        <div class="label">Disponibles ahora</div>
+                        <div class="value">5 donaciones</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="label">Tu zona</div>
+                        <div class="value" style="font-size: 14px;">Col. Centro</div>
+                    </div>
+                </div>
+
+                <!-- Tarjeta 1 -->
+                <div class="donacion-card">
+                    <div class="card-row-top">
+                        <div>
+                            <div class="card-title">Café Kiosko</div>
+                            <div class="card-desc">Muffins, croissants y pan de centeno</div>
+                        </div>
+                        <span class="tag-expira">Expira en 30 min</span>
+                    </div>
+                    <div class="card-meta">
+                        <span>📦 2 kg aprox.</span>
+                        <span>📍 0.6 km</span>
+                    </div>
+                    <button class="btn-primary" onclick="reservarDonacion(this)">Reservar esta donación</button>
+                </div>
+
+                <!-- Tarjeta 2 -->
+                <div class="donacion-card">
+                    <div class="card-row-top">
+                        <div>
+                            <div class="card-title">Panadería El Sol</div>
+                            <div class="card-desc">Pan dulce, baguettes y panes integrales</div>
+                        </div>
+                        <span class="tag-expira">Expira en 45 min</span>
+                    </div>
+                    <div class="card-meta">
+                        <span>📦 3 kg aprox.</span>
+                        <span>📍 0.4 km</span>
+                    </div>
+                    <button class="btn-primary" onclick="reservarDonacion(this)">Reservar esta donación</button>
+                </div>
+
+                <!-- Tarjeta 3 -->
+                <div class="donacion-card">
+                    <div class="card-row-top">
+                        <div>
+                            <div class="card-title">Restaurante La Plaza</div>
+                            <div class="card-desc">Arroz con pollo, sopa de verduras</div>
+                        </div>
+                        <span class="tag-expira">Expira en 2 h</span>
+                    </div>
+                    <div class="card-meta">
+                        <span>📦 15 porciones</span>
+                        <span>📍 0.8 km</span>
+                    </div>
+                    <button class="btn-primary" onclick="reservarDonacion(this)">Reservar esta donación</button>
+                </div>
+            </div>
+
+            <!-- 2. PANTALLA PUNTOS -->
+            <div id="screen-puntos" class="screen">
+                <div class="screen-title">Puntos cercanos</div>
+                <div class="screen-subtitle">Listado de establecimientos activos con donaciones listas en Col. Centro.</div>
+
+                <div class="punto-card">
+                    <div>
+                        <div class="card-title" style="font-size: 15px;">Frutas y verduras Centro</div>
+                        <div class="card-desc">Disponible para recolección</div>
+                    </div>
+                    <span class="tag-categoria">🟢 Supermercado</span>
+                </div>
+
+                <div class="punto-card">
+                    <div>
+                        <div class="card-title" style="font-size: 15px;">Panadería El Sol</div>
+                        <div class="card-desc">Pan dulce y baguettes listos</div>
+                    </div>
+                    <span class="tag-categoria">🟤 Panadería</span>
+                </div>
+
+                <div class="punto-card">
+                    <div>
+                        <div class="card-title" style="font-size: 15px;">Restaurante La Plaza</div>
+                        <div class="card-desc">Viandas preparadas del día</div>
+                    </div>
+                    <span class="tag-categoria">🟠 Restaurante</span>
+                </div>
+            </div>
+
+            <!-- 3. PANTALLA DONAR -->
+            <div id="screen-donar" class="screen">
+                <div class="screen-title">Publicar donación</div>
+                <div class="screen-subtitle">Comparte alimentos aptos para el consumo. Aparecerán en el mapa y en el feed de la comunidad.</div>
+
+                <div class="form-group">
+                    <input id="input-nombre" type="text" placeholder="Nombre del establecimiento (Ej. Panadería El Sol)" autocomplete="off" autocorrect="off">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Tipo de alimento</label>
+                    <div class="chips-container">
+                        <div class="chip selected" onclick="selectChip(this)">Panadería</div>
+                        <div class="chip" onclick="selectChip(this)">Frutas y verduras</div>
+                        <div class="chip" onclick="selectChip(this)">Comida preparada</div>
+                        <div class="chip" onclick="selectChip(this)">Otro</div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <textarea id="input-descripcion" placeholder="Descripción (Describe qué alimentos das...)" rows="3"></textarea>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <input id="input-cantidad" type="text" placeholder="Cantidad aprox. (Ej. 5 kg)" autocomplete="off">
+                    </div>
+                    <div class="form-group">
+                        <input id="input-hora" type="time" placeholder="Vence a las">
+                    </div>
+                </div>
+
+                <button class="btn-primary btn-publish" onclick="publicarDonacion()">Publicar donación</button>
+            </div>
+
+            <!-- 4. PANTALLA ACTIVIDAD -->
+            <div id="screen-actividad" class="screen">
+                <div class="screen-title">Mi actividad</div>
+
+                <div class="impact-card">
+                    <div class="impact-emoji">🌱</div>
+                    <div>
+                        <div class="impact-title">Tu impacto total</div>
+                        <div class="impact-value">15 kg salvados</div>
+                        <div class="impact-sub">≈ 50 porciones evitadas del desperdicio</div>
+                    </div>
+                </div>
+
+                <div class="actividad-card">
+                    <div class="actividad-left">
+                        <span class="material-icons icon-check">check_circle</span>
+                        <div>
+                            <div class="card-title" style="font-size: 14px;">Pan integral sobrante</div>
+                            <div class="card-desc" style="font-size: 11px;">20 jul · 2 kg</div>
+                        </div>
+                    </div>
+                    <span class="tag-recogido">Recogido</span>
+                </div>
+
+                <div class="actividad-card">
+                    <div class="actividad-left">
+                        <span class="material-icons icon-check">check_circle</span>
+                        <div>
+                            <div class="card-title" style="font-size: 14px;">Ensaladas preparadas</div>
+                            <div class="card-desc" style="font-size: 11px;">15 jul · 8 porciones</div>
+                        </div>
+                    </div>
+                    <span class="tag-recogido">Recogido</span>
+                </div>
+
+                <div class="actividad-card">
+                    <div class="actividad-left">
+                        <span class="material-icons icon-check">check_circle</span>
+                        <div>
+                            <div class="card-title" style="font-size: 14px;">Frutas de temporada</div>
+                            <div class="card-desc" style="font-size: 11px;">10 jul · 5 kg</div>
+                        </div>
+                    </div>
+                    <span class="tag-recogido">Recogido</span>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- NAVIGATION BAR BARRA INFERIOR -->
+        <nav>
+            <div class="nav-item active" onclick="navigateTo(0, 'explorar')">
+                <span class="material-icons">search</span>
+                <span>Explorar</span>
+            </div>
+            <div class="nav-item" onclick="navigateTo(1, 'puntos')">
+                <span class="material-icons">location_on</span>
+                <span>Puntos</span>
+            </div>
+            <div class="nav-item" onclick="navigateTo(2, 'donar')">
+                <span class="material-icons">add</span>
+                <span>Donar</span>
+            </div>
+            <div class="nav-item" onclick="navigateTo(3, 'actividad')">
+                <span class="material-icons">star</span>
+                <span>Actividad</span>
+            </div>
+        </nav>
+
+        <!-- Toast de confirmación, sustituye a los alert() nativos -->
+        <div id="toast"></div>
+
+    </div>
+
+    <!-- Lógica de Control Dinámico (Simula el State de Compose) -->
+    <script>
+        // Cambiar entre pantallas mediante el sistema de Tabs
+        function navigateTo(tabIndex, screenId) {
+            // Remover estado activo de las pestañas anteriores
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+            });
+            // Ocultar todas las pantallas
+            document.querySelectorAll('.screen').forEach(screen => {
+                screen.classList.remove('active');
+            });
+
+            // Asignar el nuevo elemento seleccionado
+            document.querySelectorAll('.nav-item')[tabIndex].classList.add('active');
+            document.getElementById('screen-' + screenId).classList.add('active');
+
+            // Sube el scroll al inicio al cambiar de pestaña (comportamiento nativo de apps iOS)
+            document.querySelector('main').scrollTo({ top: 0, behavior: 'auto' });
+        }
+
+        // Lógica de los FilterChips (Pantalla Donar)
+        function selectChip(element) {
+            document.querySelectorAll('.chip').forEach(chip => {
+                chip.classList.remove('selected');
+            });
+            element.classList.add('selected');
+        }
+
+        // Toast propio en vez de alert(): alert() bloquea el hilo principal y
+        // en Safari/iOS se ve como una alerta de sistema, poco natural en una web-app.
+        let toastTimeout;
+        function showToast(mensaje) {
+            const toast = document.getElementById('toast');
+            toast.textContent = mensaje;
+            toast.classList.add('show');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 2000);
+        }
+
+        // Reservar una donación desde el feed "Explorar"
+        function reservarDonacion(boton) {
+            boton.disabled = true;
+            boton.textContent = 'Reservado ✓';
+            boton.style.opacity = '0.6';
+            showToast('Donación reservada correctamente');
+        }
+
+        // Publicar una donación desde el formulario "Donar"
+        function publicarDonacion() {
+            const nombre = document.getElementById('input-nombre').value.trim();
+
+            if (!nombre) {
+                showToast('Escribe el nombre del establecimiento');
+                document.getElementById('input-nombre').focus();
+                return;
+            }
+
+            showToast('¡Donación publicada!');
+
+            // Limpia el formulario para la siguiente publicación
+            document.getElementById('input-nombre').value = '';
+            document.getElementById('input-descripcion').value = '';
+            document.getElementById('input-cantidad').value = '';
+            document.getElementById('input-hora').value = '';
+            document.querySelectorAll('.chip').forEach(chip => chip.classList.remove('selected'));
+            document.querySelector('.chip').classList.add('selected');
+        }
+
+        // Evita el "doble-tap para hacer zoom" en iOS Safari, que puede
+        // interferir con toques rápidos sobre botones y chips.
+        let lastTouchEnd = 0;
+        document.addEventListener('touchend', function (event) {
+            const now = Date.now();
+            if (now - lastTouchEnd <= 300) {
+                event.preventDefault();
+            }
+            lastTouchEnd = now;
+        }, { passive: false });
+    </script>
+</body>
+</html>
