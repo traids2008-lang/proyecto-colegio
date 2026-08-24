@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rescate de Alimentos</title>
+  
+  <!-- Tailwind CSS CDN para estilos rápidos -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Leaflet.js para el Mapa -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* Estilos personalizados y colores exactos de las capturas */
+    :root {
+      --bg-cream: #FFFDF9;
+      --brand-terracotta: #C85A32;
+      --brand-terracotta-light: #E07A5F;
+      --brand-peach: #FCEADE;
+      --brand-cream-border: #F3E5DC;
+      --text-dark: #2B2118;
+      --text-muted: #8C7A6B;
+    }
+
+    body {
+      background-color: var(--bg-cream);
+      color: var(--text-dark);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+
+    /* Ocultar barra de desplazamiento manteniendo funcionalidad */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .btn-category.active {
+      background-color: var(--brand-terracotta);
+      color: white;
+      border-color: var(--brand-terracotta);
+    }
+
+    .tab-nav.active {
+      color: var(--brand-terracotta);
+      font-weight: 600;
+    }
+
+    /* Estilos para mapa Leaflet */
+    #map {
+      height: calc(100vh - 180px);
+      width: 100%;
+      z-index: 1;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden">
+
+  <!-- HEADER GLOBAL -->
+  <header class="bg-[#FFFDF9] border-b border-[#F3E5DC] px-6 py-3 flex justify-between items-center z-10 shrink-0">
+    <div>
+      <span class="text-xs tracking-wider text-[#8C7A6B] font-semibold block uppercase">APP</span>
+      <h1 class="text-2xl font-serif font-bold text-[#2B2118] tracking-tight">Rescate de Alimentos</h1>
+    </div>
+    <button class="relative p-2 text-[#2B2118] hover:bg-[#FCEADE] rounded-full transition-colors">
+      <i data-lucide="bell" class="w-6 h-6"></i>
+      <span class="absolute top-1 right-1 bg-[#C85A32] text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">5</span>
+    </button>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL (CAMBIA SEGÚN LA PESTAÑA) -->
+  <main class="flex-1 overflow-y-auto relative no-scrollbar">
+
+    <!-- 1. SECCIÓN: EXPLORAR -->
+    <section id="sec-explorar" class="p-6 max-w-5xl mx-auto space-y-5">
+      <!-- Buscador -->
+      <div class="relative">
+        <i data-lucide="search" class="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
+        <input type="text" placeholder="Buscar alimentos disponibles..." class="w-full pl-11 pr-10 py-3 bg-white border border-[#E8DCD1] rounded-xl text-sm focus:outline-none focus:border-[#C85A32] shadow-sm">
+        <button class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600">
+          <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Filtros Categoría -->
+      <div class="flex gap-2 overflow-x-auto no-scrollbar py-1">
+        <button class="btn-category active px-4 py-1.5 rounded-full border border-[#E8DCD1] text-xs font-medium whitespace-nowrap">Todo</button>
+        <button class="btn-category px-4 py-1.5 rounded-full border border-[#E8DCD1] bg-white text-xs font-medium whitespace-nowrap hover:bg-[#FCEADE]">Supermercado</button>
+        <button class="btn-category px-4 py-1.5 rounded-full border border-[#E8DCD1] bg-white text-xs font-medium whitespace-nowrap hover:bg-[#FCEADE]">Restaurante</button>
+        <button class="btn-category px-4 py-1.5 rounded-full border border-[#E8DCD1] bg-white text-xs font-medium whitespace-nowrap hover:bg-[#FCEADE]">Panadería</button>
+        <button class="btn-category px-4 py-1.5 rounded-full border border-[#E8DCD1] bg-white text-xs font-medium whitespace-nowrap hover:bg-[#FCEADE]">Comercio</button>
+      </div>
+
+      <!-- Banner Informativo -->
+      <div class="bg-[#C85A32] text-white p-4 rounded-xl flex justify-between items-center shadow-md">
+        <div>
+          <span class="text-xs opacity-90 block">Disponibles ahora</span>
+          <div class="text-2xl font-bold flex items-baseline gap-2">
+            <span>5</span> <span class="text-base font-normal">donaciones</span>
+          </div>
+        </div>
+        <div class="text-right">
+          <span class="text-xs opacity-90 block">Tu zona</span>
+          <span class="text-sm font-semibold flex items-center gap-1 justify-end">
+            <i data-lucide="map-pin" class="w-4 h-4"></i> Col. Centro
+          </span>
+        </div>
+      </div>
+
+      <!-- Alerta Urgencia -->
+      <div class="bg-[#FFF0F0] border border-[#FFCACA] p-3 rounded-xl flex items-center gap-2 text-xs text-[#C85A32]">
+        <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
+        <span><strong>¡Atención!</strong> Hay alimentos que expiran en menos de 1 hora. ¡Prioriza su recogida!</span>
+      </div>
+
+      <!-- Lista de Tarjetas de Alimentos -->
+      <div class="space-y-4">
+        <!-- Tarjeta 1 -->
+        <div class="bg-white border border-[#E8DCD1] rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+          <div class="flex justify-between items-start mb-2">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 bg-[#FCEADE] rounded-full flex items-center justify-center text-xl">🥐</div>
+              <div>
+                <h3 class="font-bold text-[#2B2118]">Café Kiosko</h3>
+                <p class="text-xs text-[#8C7A6B]">Muffins, croissants y pan de centeno</p>
+              </div>
+            </div>
+            <span class="text-[11px] bg-[#FFF0F0] text-[#C85A32] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
+              <i data-lucide="clock" class="w-3 h-3"></i> Expira en 30 min
+            </span>
+          </div>
+          <div class="flex items-center gap-4 text-xs text-[#8C7A6B] my-3">
+            <span class="flex items-center gap-1"><i data-lucide="package" class="w-3.5 h-3.5"></i> 2 kg aprox.</span>
+            <span class="flex items-center gap-1"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> 0.6 km</span>
+          </div>
+          <button onclick="reservarDonacion('Café Kiosko')" class="w-full bg-[#C85A32] hover:bg-[#B34E2B] text-white py-2.5 rounded-xl font-medium text-sm transition-colors shadow-sm">
+            Reservar esta donación
+          </button>
+        </div>
+
+        <!-- Tarjeta 2 -->
+        <div class="bg-white border border-[#E8DCD1] rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+          <div class="flex justify-between items-start mb-2">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 bg-[#FCEADE] rounded-full flex items-center justify-center text-xl">🍞</div>
+              <div>
+                <h3 class="font-bold text-[#2B2118]">Panadería El Sol</h3>
+                <p class="text-xs text-[#8C7A6B]">Pan dulce, baguettes y panes integrales recién horneados</p>
+              </div>
+            </div>
+            <span class="text-[11px] bg-[#FFF0F0] text-[#C85A32] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
+              <i data-lucide="clock" class="w-3 h-3"></i> Expira en 45 min
+            </span>
+          </div>
+          <div class="flex items-center gap-4 text-xs text-[#8C7A6B] my-3">
+            <span class="flex items-center gap-1"><i data-lucide="package" class="w-3.5 h-3.5"></i> 3 kg aprox.</span>
+            <span class="flex items-center gap-1"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> 0.4 km</span>
+          </div>
+          <button onclick="reservarDonacion('Panadería El Sol')" class="w-full bg-[#C85A32] hover:bg-[#B34E2B] text-white py-2.5 rounded-xl font-medium text-sm transition-colors shadow-sm">
+            Reservar esta donación
+          </button>
+        </div>
+
+        <!-- Tarjeta 3 -->
+        <div class="bg-white border border-[#E8DCD1] rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow">
+          <div class="flex justify-between items-start mb-2">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 bg-[#FCEADE] rounded-full flex items-center justify-center text-xl">🍲</div>
+              <div>
+                <h3 class="font-bold text-[#2B2118]">Restaurante La Plaza</h3>
+                <p class="text-xs text-[#8C7A6B]">Arroz con pollo, sopa de verduras del mediodía</p>
+              </div>
+            </div>
+            <span class="text-[11px] bg-[#FEF3C7] text-[#D97706] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
+              <i data-lucide="clock" class="w-3 h-3"></i> Expira en 2 h
+            </span>
+          </div>
+          <div class="flex items-center gap-4 text-xs text-[#8C7A6B] my-3">
+            <span class="flex items-center gap-1"><i data-lucide="package" class="w-3.5 h-3.5"></i> 15 porciones</span>
+            <span class="flex items-center gap-1"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> 0.8 km</span>
+          </div>
+          <button onclick="reservarDonacion('Restaurante La Plaza')" class="w-full bg-[#C85A32] hover:bg-[#B34E2B] text-white py-2.5 rounded-xl font-medium text-sm transition-colors shadow-sm">
+            Reservar esta donación
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. SECCIÓN: MAPA -->
+    <section id="sec-mapa" class="hidden h-full relative">
+      <!-- Filtros Flotantes -->
+      <div class="absolute top-4 left-4 right-4 z-[500] flex gap-2 overflow-x-auto no-scrollbar bg-white/80 backdrop-blur-md p-2 rounded-2xl border border-white/50 shadow-md">
+        <button class="btn-category active px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap">Todos</button>
+        <button class="btn-category px-3 py-1 rounded-full bg-white text-xs font-medium border border-gray-200 whitespace-nowrap">🥦 Supermercado</button>
+        <button class="btn-category px-3 py-1 rounded-full bg-white text-xs font-medium border border-gray-200 whitespace-nowrap">🍲 Restaurante</button>
+        <button class="btn-category px-3 py-1 rounded-full bg-white text-xs font-medium border border-gray-200 whitespace-nowrap">🍞 Panadería</button>
+        <button class="btn-category px-3 py-1 rounded-full bg-white text-xs font-medium border border-gray-200 whitespace-nowrap">📦 Comercio</button>
+      </div>
+
+      <!-- Contenedor Mapa Leaflet -->
+      <div id="map"></div>
+
+      <!-- Leyenda inferior -->
+      <div class="absolute bottom-4 left-4 right-4 z-[500] bg-white p-3 rounded-xl border border-gray-200 shadow-lg flex justify-around text-[11px] text-[#8C7A6B]">
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-green-600 inline-block"></span> Supermercado</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-orange-600 inline-block"></span> Restaurante</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-600 inline-block"></span> Panadería</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span> Comercio</span>
+      </div>
+    </section>
+
+    <!-- 3. SECCIÓN: PUBLICAR DONACIÓN -->
+    <section id="sec-donar" class="hidden p-6 max-w-2xl mx-auto space-y-5">
+      <div>
+        <h2 class="text-xl font-bold text-[#2B2118]">Publicar donación</h2>
+        <p class="text-xs text-[#8C7A6B] mt-1">Comparte alimentos aptos para el consumo. Aparecerán en el mapa y en el feed de la comunidad.</p>
+      </div>
+
+      <form id="form-donar" class="space-y-4" onsubmit="guardarDonacion(event)">
+        <!-- Nombre del establecimiento -->
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-[#8C7A6B] mb-1">Nombre del establecimiento</label>
+          <input type="text" id="nombre-est" required placeholder="Ej. Panadería El Sol" class="w-full px-4 py-3 bg-white border border-[#E8DCD1] rounded-xl text-sm focus:outline-none focus:border-[#C85A32]">
+        </div>
+
+        <!-- Tipo de Alimento -->
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-[#8C7A6B] mb-2">Tipo de alimento</label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex items-center gap-2 p-3 bg-white border border-[#E8DCD1] rounded-xl cursor-pointer hover:border-[#C85A32]">
+              <input type="radio" name="tipo_alimento" value="Panadería" checked class="accent-[#C85A32]">
+              <span class="text-xs font-medium">📦 Panadería</span>
+            </label>
+            <label class="flex items-center gap-2 p-3 bg-white border border-[#E8DCD1] rounded-xl cursor-pointer hover:border-[#C85A32]">
+              <input type="radio" name="tipo_alimento" value="Frutas y verduras" class="accent-[#C85A32]">
+              <span class="text-xs font-medium">🥦 Frutas y verduras</span>
+            </label>
+            <label class="flex items-center gap-2 p-3 bg-white border border-[#E8DCD1] rounded-xl cursor-pointer hover:border-[#C85A32]">
+              <input type="radio" name="tipo_alimento" value="Comida preparada" class="accent-[#C85A32]">
+              <span class="text-xs font-medium">🍲 Comida preparada</span>
+            </label>
+            <label class="flex items-center gap-2 p-3 bg-white border border-[#E8DCD1] rounded-xl cursor-pointer hover:border-[#C85A32]">
+              <input type="radio" name="tipo_alimento" value="Otro" class="accent-[#C85A32]">
+              <span class="text-xs font-medium">📦 Otro</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Descripción -->
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-[#8C7A6B] mb-1">Descripción</label>
+          <textarea id="desc-donacion" rows="3" placeholder="Describe qué alimentos das, su condición y cualquier detalle útil..." class="w-full p-4 bg-white border border-[#E8DCD1] rounded-xl text-sm focus:outline-none focus:border-[#C85A32]"></textarea>
+        </div>
+
+        <!-- Cantidad y Expiración -->
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-[#8C7A6B] mb-1">Cantidad aprox.</label>
+            <input type="text" id="cantidad-alimento" placeholder="Ej. 5 kg" class="w-full px-4 py-3 bg-white border border-[#E8DCD1] rounded-xl text-sm focus:outline-none focus:border-[#C85A32]">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-[#8C7A6B] mb-1">Vence a las</label>
+            <input type="time" id="hora-vencimiento" class="w-full px-4 py-3 bg-white border border-[#E8DCD1] rounded-xl text-sm focus:outline-none focus:border-[#C85A32]">
+          </div>
+        </div>
+
+        <!-- Botón Publicar -->
+        <button type="submit" class="w-full bg-[#E89E81] hover:bg-[#C85A32] text-white py-3.5 rounded-xl font-medium text-sm transition-colors shadow-sm mt-4">
+          Publicar donación
+        </button>
+      </form>
+    </section>
+
+    <!-- 4. SECCIÓN: MI ACTIVIDAD -->
+    <section id="sec-actividad" class="hidden p-6 max-w-2xl mx-auto space-y-5">
+      <h2 class="text-xl font-bold text-[#2B2118]">Mi actividad</h2>
+
+      <!-- Banner de Impacto -->
+      <div class="bg-[#FCEADE] border border-[#E8DCD1] p-4 rounded-2xl flex items-center gap-4">
+        <div class="w-12 h-12 bg-white rounded-full flex items-center justify-center text-2xl shadow-sm">🌱</div>
+        <div>
+          <span class="text-xs text-[#8C7A6B] font-medium block">Tu impacto total</span>
+          <h3 class="text-xl font-bold text-[#2B2118]">15 kg salvados</h3>
+          <p class="text-xs text-[#8C7A6B]">≈ 50 porciones evitadas del desperdicio</p>
+        </div>
+      </div>
+
+      <!-- Selector de Pestañas Donante/Receptor -->
+      <div class="flex bg-white p-1 rounded-xl border border-[#E8DCD1]">
+        <button id="btn-tab-done" onclick="switchActividadTab('done')" class="flex-1 py-2 text-center text-xs font-semibold rounded-lg bg-[#C85A32] text-white transition-colors">Lo que doné</button>
+        <button id="btn-tab-recibi" onclick="switchActividadTab('recibi')" class="flex-1 py-2 text-center text-xs font-semibold rounded-lg text-[#8C7A6B] hover:text-[#2B2118] transition-colors">Lo que recibí</button>
+      </div>
+
+      <!-- Historial de Entregas -->
+      <div id="lista-historial" class="space-y-3">
+        <!-- Item 1 -->
+        <div class="bg-white border border-[#E8DCD1] p-4 rounded-xl flex justify-between items-center">
+          <div class="flex items-center gap-3">
+            <div class="w-6 h-6 rounded-full bg-green-100 flex items-center justify-center text-green-700">
+              <i data-lucide="check" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h4 class="text-sm font-semibold text-[#2B2118]">Pan integral sobrante</h4>
+              <p class="text-xs text-[#8C7A6B]">20 jul · 2 kg</p>
+            </div>
+          </div>
+          <span class="text-[11px] bg-green-50 text-green-700 font-medium px-2.5 py-1 rounded-full border border-green-200">Recogido</span>
+        </div>
+
+        <!-- Item 2 -->
+        <div class="bg-white border border-[#E8DCD1] p-4 rounded-xl flex justify-between items-center">
+          <div class="flex items-center gap-3">
+            <div class="w-6 h-6 rounded-full bg-green-100 flex items-center justify-center text-green-700">
+              <i data-lucide="check" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h4 class="text-sm font-semibold text-[#2B2118]">Ensaladas preparadas</h4>
+              <p class="text-xs text-[#8C7A6B]">15 jul · 8 porciones</p>
+            </div>
+          </div>
+          <span class="text-[11px] bg-green-50 text-green-700 font-medium px-2.5 py-1 rounded-full border border-green-200">Recogido</span>
+        </div>
+
+        <!-- Item 3 -->
+        <div class="bg-white border border-[#E8DCD1] p-4 rounded-xl flex justify-between items-center">
+          <div class="flex items-center gap-3">
+            <div class="w-6 h-6 rounded-full bg-green-100 flex items-center justify-center text-green-700">
+              <i data-lucide="check" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h4 class="text-sm font-semibold text-[#2B2118]">Frutas de temporada</h4>
+              <p class="text-xs text-[#8C7A6B]">10 jul · 5 kg</p>
+            </div>
+          </div>
+          <span class="text-[11px] bg-green-50 text-green-700 font-medium px-2.5 py-1 rounded-full border border-green-200">Recogido</span>
+        </div>
+      </div>
+
+      <div class="text-center text-xs text-[#8C7A6B] pt-2">
+        Total: <strong>15 kg</strong> en 3 entregas
+      </div>
+    </section>
+
+  </main>
+
+  <!-- NAVEGACIÓN INFERIOR DE MENÚ (TAB BAR) -->
+  <nav class="bg-white border-t border-[#F3E5DC] py-2 px-6 flex justify-around items-center z-10 shrink-0">
+    <button onclick="navTo('explorar')" id="nav-explorar" class="tab-nav active flex flex-col items-center gap-1 text-[#8C7A6B] hover:text-[#C85A32]">
+      <i data-lucide="search" class="w-5 h-5"></i>
+      <span class="text-[11px]">Explorar</span>
+    </button>
+    <button onclick="navTo('mapa')" id="nav-mapa" class="tab-nav flex flex-col items-center gap-1 text-[#8C7A6B] hover:text-[#C85A32]">
+      <i data-lucide="map-pin" class="w-5 h-5"></i>
+      <span class="text-[11px]">Mapa</span>
+    </button>
+    <button onclick="navTo('donar')" id="nav-donar" class="tab-nav flex flex-col items-center gap-1 text-[#8C7A6B] hover:text-[#C85A32]">
+      <i data-lucide="plus" class="w-5 h-5"></i>
+      <span class="text-[11px]">Donar</span>
+    </button>
+    <button onclick="navTo('actividad')" id="nav-actividad" class="tab-nav flex flex-col items-center gap-1 text-[#8C7A6B] hover:text-[#C85A32]">
+      <i data-lucide="star" class="w-5 h-5"></i>
+      <span class="text-[11px]">Actividad</span>
+    </button>
+  </nav>
+
+  <!-- LÓGICA EN JAVASCRIPT -->
+  <script>
+    // Inicializar Iconos Lucide
+    lucide.createIcons();
+
+    let mapInitialized = false;
+    let map;
+
+    // Navegación entre Pestañas
+    function navTo(sectionId) {
+      // Ocultar todas las secciones
+      document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
+      
+      // Desactivar todos los botones del menú
+      document.querySelectorAll('.tab-nav').forEach(btn => {
+        btn.classList.remove('active', 'text-[#C85A32]', 'font-semibold');
+        btn.classList.add('text-[#8C7A6B]');
+      });
+
+      // Mostrar la sección elegida
+      const selectedSec = document.getElementById(`sec-${sectionId}`);
+      if (selectedSec) {
+        selectedSec.classList.remove('hidden');
+      }
+
+      // Activar el botón de la pestaña seleccionada
+      const selectedNav = document.getElementById(`nav-${sectionId}`);
+      if (selectedNav) {
+        selectedNav.classList.add('active', 'text-[#C85A32]', 'font-semibold');
+        selectedNav.classList.remove('text-[#8C7A6B]');
+      }
+
+      // Si se selecciona la pestaña Mapa, inicializar Leaflet
+      if (sectionId === 'mapa') {
+        setTimeout(() => {
+          if (!mapInitialized) {
+            initMap();
+            mapInitialized = true;
+          } else if (map) {
+            map.invalidateSize();
+          }
+        }, 100);
+      }
+    }
+
+    // Inicializar el Mapa con Leaflet (OpenStreetMap)
+    function initMap() {
+      // Coordenadas del centro de Ciudad de México (según la captura del mapa)
+      const centerCoords = [19.4326, -99.1332]; 
+      
+      map = L.map('map').setView(centerCoords, 14);
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+
+      // Agregar marcadores de demostración como los del screenshot
+      const locations = [
+        { lat: 19.435, lng: -99.131, title: "Panadería El Sol", type: "Panadería" },
+        { lat: 19.431, lng: -99.134, title: "Café Kiosko", type: "Restaurante" },
+        { lat: 19.438, lng: -99.138, title: "Supermercado Central", type: "Supermercado" },
+        { lat: 19.428, lng: -99.129, title: "Restaurante La Plaza", type: "Restaurante" }
+      ];
+
+      locations.forEach(loc => {
+        L.marker([loc.lat, loc.lng]).addTo(map)
+          .bindPopup(`<b>${loc.title}</b><br>${loc.type}`);
+      });
+    }
+
+    // Acción para reservar donación
+    function reservarDonacion(nombre) {
+      alert(`¡Has reservado exitosamente la donación de: ${nombre}! Revisa las instrucciones de recolección en tu perfil.`);
+    }
+
+    // Acción al guardar formulario de donación
+    function guardarDonacion(event) {
+      event.preventDefault();
+      const nombre = document.getElementById('nombre-est').value;
+      alert(`¡Donación de "${nombre}" creada y publicada con éxito!`);
+      document.getElementById('form-donar').reset();
+      navTo('explorar');
+    }
+
+    // Alternar pestañas en la pantalla Actividad
+    function switchActividadTab(tab) {
+      const btnDone = document.getElementById('btn-tab-done');
+      const btnRecibi = document.getElementById('btn-tab-recibi');
+
+      if (tab === 'done') {
+        btnDone.className = "flex-1 py-2 text-center text-xs font-semibold rounded-lg bg-[#C85A32] text-white transition-colors";
+        btnRecibi.className = "flex-1 py-2 text-center text-xs font-semibold rounded-lg text-[#8C7A6B] hover:text-[#2B2118] transition-colors";
+      } else {
+        btnRecibi.className = "flex-1 py-2 text-center text-xs font-semibold rounded-lg bg-[#C85A32] text-white transition-colors";
+        btnDone.className = "flex-1 py-2 text-center text-xs font-semibold rounded-lg text-[#8C7A6B] hover:text-[#2B2118] transition-colors";
+      }
+    }
+  </script>
+</body>
+</html>
